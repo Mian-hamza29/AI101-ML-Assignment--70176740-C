@@ -1,0 +1,178 @@
+\input{../../../report_common/preamble}
+\graphicspath{{../../figures/}}
+\begin{document}
+\reportheader{B3}{Predicting Star Ratings of E-Commerce Clothing Reviews}
+
+\section{Introduction}
+Online retailers collect thousands of free-text reviews, and a model that reads a review and estimates its
+star rating can flag unhappy customers, audit ratings that do not match their text, and summarise feedback
+per product. This work predicts the 1--5 star rating of a clothing review from its title and text together
+with structured fields (age, positive-feedback count, product categories). It compares three classifiers on
+a shared TF-IDF pipeline, tests class weighting, and runs a structured/text/combined ablation.
+\textbf{Main finding:} a class-weighted linear SVM reached a test macro-F1 of 0.486, against 0.143 for the
+majority-class baseline. Almost all of the signal comes from the text: structured features alone give a
+macro-F1 of only 0.197. 81\,\% of errors are off by exactly one star, mostly confusions between 4 and 5.
+
+\section{Problem Statement}
+Input: one review, made of its title + text $t$ and the structured features
+$\mathbf{s}$ = (age, $\log(1+$positive feedback$)$, review length, division, department, class). Output:
+rating $y\in\{1,\dots,5\}$. The task is supervised 5-class classification on mixed text and tabular data with
+strong imbalance (55\,\% of reviews are 5 stars). \textbf{Macro-F1} is the primary metric because every
+class counts equally; accuracy, weighted F1 and the mean absolute star error (ordinal MAE) are also reported.
+\texttt{Recommended IND} is excluded as an input because the customer sets it together with the rating,
+so it is not available before the rating and would leak the label.
+
+\section{Dataset Used}
+Women's E-Commerce Clothing Reviews (Kaggle \texttt{nicapotato/womens-ecommerce-clothing-reviews}
+\cite{data}, CC0), 23,486 anonymised reviews from a real retailer. \textbf{Cleaning:} 845 rows (3.6\,\%)
+with no review text were dropped, leaving 22,641. Missing titles (16.2\,\%) became empty strings, and the
+title and text were joined. The 13 rows with no category were labelled ``Missing''. Positive-feedback
+counts are heavily skewed, so I used $\log(1+x)$, and I added review length in words as a feature.
+\texttt{Clothing ID} was not used because it is an identifier.
+
+\section{Dataset Statistics}
+\begin{table}[h]\centering\footnotesize
+\caption{Dataset statistics after cleaning.}\label{tab:stats}
+\begin{tabular}{@{}lr@{}}\toprule
+Property & Value\\\midrule
+Samples (after cleaning) & 22,641\\
+Features & 3 numeric, 3 categorical, 1 text\\
+Ratings 1 / 2 / 3 / 4 / 5 & 3.6 / 6.8 / 12.5 / 21.7 / 55.4\,\%\\
+Missing (before cleaning) & title 16.2\,\%, text 3.6\,\%, category 0.06\,\%\\
+Review length (words) & mean 63.1, median 62, max 121\\
+Vocabulary (all words) & 14,679\\
+Age & mean 43.3, s.d.\ 12.3, range 18--99\\
+Train / validation / test & 15,848 / 3,396 / 3,397\\\bottomrule
+\end{tabular}
+\end{table}
+\vspace{-6pt}
+\begin{figure}[h]\centering
+\includegraphics[width=\columnwidth]{eda_overview.png}
+\caption{Rating distribution, review length per rating, and age distribution.}\label{fig:eda}
+\end{figure}
+The structured fields are weak predictors. Spearman correlation with rating is 0.034 for age, $-0.060$ for
+log-feedback and $-0.086$ for length (3--4-star reviews are slightly longer). Mean rating by department
+ranges only from 3.84 (Trend) to 4.28 (Bottoms).
+
+\section{Methodology}
+\subsection{Learning Setting}
+Supervised multi-class classification. A single \texttt{ColumnTransformer} builds the features. Numeric
+columns get a median imputer and standardisation, categorical columns are one-hot encoded (unknown
+categories ignored), and the text gets word 1--2-gram TF-IDF (20k features, sublinear tf) plus
+character 2--5-gram TF-IDF (30k features). This gives 50,035 sparse features. Models: multinomial
+\textbf{Logistic Regression} (calibrated, interpretable); \textbf{Linear SVM}, which is strong on
+high-dimensional sparse text; and \textbf{LightGBM}, a gradient-boosted tree model that can use
+interactions between structured and text features.
+
+\subsection{Data Split Approach}
+Stratified 70/15/15 split with seed 42, so each split keeps the class shares (e.g.\ 3.6\,\% one-star). The
+feature pipeline is fitted on the training split only and then applied to validation and test, so the
+TF-IDF vocabulary, IDF weights and scaler see no held-out data. Hyperparameters and the best model were
+chosen by validation macro-F1, and the test set was used once for the final numbers.
+
+\subsection{Parameter Settings}
+\begin{table}[h]\centering\footnotesize
+\caption{Search spaces (validation macro-F1) and selected values. Class weight $\in$ \{none, balanced\}
+for all three models.}\label{tab:hp}
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lp{3.5cm}l@{}}\toprule
+Model & Search space & Selected\\\midrule
+Log.\ Reg. & $C\in\{0.5,1,2,4,8\}$, lbfgs & $C=2$, balanced\\
+Linear SVM & $C\in\{0.02,0.05,0.1,0.3\}$ & $C=0.1$, balanced\\
+LightGBM & leaves $\in\{15,31\}$; 300 trees, lr 0.1, colsample 0.2, subsample 0.8 & 15, balanced\\\bottomrule
+\end{tabular}
+\end{table}
+The LightGBM grid was kept small because its four fits took 17 minutes on the 2-vCPU CPU machine used (no
+GPU). Seeds are fixed to 42.
+
+\section{Results and Analysis}
+\subsection{Results}
+Table~\ref{tab:res} compares all models on the test set. Figure~\ref{fig:cm} shows the confusion matrix
+of the selected model, and Table~\ref{tab:abl} gives the ablation.
+\begin{table}[h]\centering\footnotesize
+\caption{Test results. MAE = mean absolute star error. Best in bold.}\label{tab:res}
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lcccc@{}}\toprule
+Model & Acc & Macro-F1 & W-F1 & MAE\\\midrule
+Majority class (always 5) & .5537 & .1426 & .3947 & .816\\
+Log.\ Reg.\ (balanced) & .6294 & .4825 & .6377 & .443\\
+Log.\ Reg.\ (no weight) & .6582 & .4569 & .6403 & \textbf{.423}\\
+Linear SVM (balanced) & .6565 & \textbf{.4855} & \textbf{.6504} & \textbf{.423}\\
+Linear SVM (no weight) & .6547 & .4241 & .6200 & .448\\
+LightGBM (balanced) & .6364 & .4751 & .6396 & .438\\\bottomrule
+\end{tabular}
+\end{table}
+\vspace{-6pt}
+\begin{figure}[h]\centering
+\includegraphics[width=0.95\columnwidth]{confusion_matrix_5class.png}
+\caption{Test confusion matrix of the linear SVM (counts and row-normalised).}\label{fig:cm}
+\end{figure}
+\vspace{-6pt}
+\begin{table}[h]\centering\footnotesize
+\caption{Ablation (linear SVM, $C$ re-tuned per variant) and the 3-class re-framing, test set.}\label{tab:abl}
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lccc@{}}\toprule
+Variant & \#feat. & Acc & Macro-F1\\\midrule
+Structured only & 35 & .5084 & .1970\\
+Text only & 50,000 & .6591 & .4889\\
+Combined & 50,035 & .6565 & .4855\\\midrule
+3-class model (neg/neu/pos) & 50,035 & .8419 & .6557\\
+5-class model collapsed to 3 & 50,035 & .8178 & .6251\\\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Analysis}
+\textbf{Best model and class weighting.} The balanced linear SVM had the best validation macro-F1 (0.493)
+and also the best test macro-F1 (0.486). LightGBM did not help: boosted trees on 50k sparse n-grams are
+slower and slightly worse than a linear margin. Class weighting matters most for the SVM, raising test
+macro-F1 from 0.424 to 0.486, and for LR from 0.457 to 0.483. Without weights the models mostly predict
+4 and 5, so minority-class recall collapses. Accuracy barely changes (0.655 vs.\ 0.657), which shows again
+that accuracy hides how the minority classes are handled.
+
+\textbf{Per-class behaviour.} F1 is 0.850 for 5 stars, 0.423 for 1, 0.422 for 4, 0.405 for 3 and only 0.328
+for 2. The most frequent confusions are 4$\to$5 (297), 5$\to$4 (184), 4$\to$3 (123), 2$\to$3 (96) and
+3$\to$2 (92). The model gets the overall sentiment right but cannot place a review exactly on the scale:
+81.2\,\% of errors are off by one star. Class 4 is hardest to recall (0.372) because 4-star reviews read like
+5-star reviews with a small complaint. Two-star reviews sit between ``bad'' and ``mixed'' and have few
+examples (6.8\,\%).
+
+\textbf{Text vs.\ structured features.} Text alone reaches macro-F1 0.489. Adding the structured features
+gives 0.486, a difference within noise, and structured features alone give 0.197, barely above the 0.143
+baseline. This matches the EDA: age, feedback count and department hardly change the rating. In the
+combined model the numeric coefficients are tiny ($|w|\leq0.06$) compared with n-gram weights. The most
+indicative n-grams make sense: ``too small'', ``poor'', ``terrible'', ``cheap'' for 1 star; ``however the'',
+``just ok'', ``returning it'', ``pretty but'' for 3; ``love'', ``perfect'', ``very flattering'' for 5.
+Bigrams capture negation and contrast (``not flattering'', ``not too'').
+
+\textbf{3-class re-framing.} With negative (1--2), neutral (3) and positive (4--5) classes, macro-F1 rises to
+0.656 and accuracy to 0.842, compared with 0.625 for the 5-class model collapsed to three. Recall is 0.943
+for positive and 0.625 for negative, but only 0.399 for neutral. The task gets easier because the most
+common errors (4$\leftrightarrow$5) disappear, but ``neutral'' remains genuinely ambiguous.
+
+\textbf{Misclassified examples and limits.} Typical errors (notebook) include a 5-star review with long fit
+caveats (``runs large\ldots had to size down'') predicted as 4. A 2-star review that is positive about the
+item but returned it (``adorable \& fit great! regrettably, i had to return it'') is predicted as 4. A
+3-star ``just a nice dress\ldots a bit pricey'' review is also predicted as 4. Ratings partly depend on
+personal stakes that the words do not reveal, and bag-of-n-grams cannot model such long-range contrast.
+
+\section{Conclusion}
+A class-weighted linear SVM on word and character TF-IDF is a strong, fast baseline (macro-F1 0.486, 81\,\%
+of errors within one star), and the structured fields add almost nothing. As future work, I would try a
+fine-tuned transformer (e.g.\ DistilBERT) and an ordinal loss that penalises 1$\leftrightarrow$5 errors
+more than 4$\leftrightarrow$5.
+
+\section*{AI Use Disclosure}
+I used Claude (Anthropic, model claude-sonnet-5-5, via claude.ai) for this task. Claude wrote all notebook
+code (cleaning, EDA, the ColumnTransformer/TF-IDF pipeline, model tuning, ablation, 3-class re-framing and
+error analysis), executed the notebook in a cloud CPU environment, and drafted every section of this report
+from the notebook outputs, including the analysis and interpretation. The numbers in this report were
+copied from the executed notebook \texttt{B3\_notebook.ipynb}. [Student: describe here how you reviewed and
+verified this work.] I take full responsibility for this work.
+
+\footnotesize
+\begin{thebibliography}{9}\setlength{\itemsep}{0pt}
+\bibitem{data} N.~Brooks, ``Women's E-Commerce Clothing Reviews,'' Kaggle, 2018. \url{https://www.kaggle.com/datasets/nicapotato/womens-ecommerce-clothing-reviews}
+\bibitem{sklearn} F.~Pedregosa \emph{et al.}, ``Scikit-learn: Machine learning in Python,'' \emph{JMLR}, vol.~12, pp.~2825--2830, 2011.
+\bibitem{lgbm} G.~Ke \emph{et al.}, ``LightGBM: A highly efficient gradient boosting decision tree,'' \emph{NeurIPS}, 2017.
+\end{thebibliography}
+\end{document}
