@@ -1,0 +1,33 @@
+% Shared preamble that reproduces Report_Template_Two_Column (A4, two columns, 10 pt, Times).
+\documentclass[10pt,a4paper,twocolumn]{article}
+\usepackage[a4paper,top=1.7cm,bottom=1.8cm,left=1.6cm,right=1.6cm,columnsep=0.6cm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{mathptmx}
+\usepackage{graphicx,booktabs,multirow,xcolor,url,amsmath,amssymb}
+\usepackage[hidelinks]{hyperref}
+\usepackage[font=footnotesize,labelfont=bf,skip=3pt]{caption}
+\usepackage{titlesec}
+\usepackage{enumitem}
+\setlist{nosep,leftmargin=*}
+\titleformat{\section}{\large\bfseries}{\thesection.}{0.4em}{}
+\titleformat{\subsection}{\normalsize\bfseries}{\thesubsection}{0.4em}{}
+\titlespacing*{\section}{0pt}{6pt}{3pt}
+\titlespacing*{\subsection}{0pt}{4pt}{2pt}
+\renewcommand{\thesubsection}{\arabic{section}.\arabic{subsection}}
+\setlength{\parskip}{0pt}
+\setlength{\textfloatsep}{6pt}
+\setlength{\floatsep}{5pt}
+\setlength{\abovecaptionskip}{3pt}
+\renewcommand{\arraystretch}{1.05}
+\pagestyle{plain}
+\input{../../../report_common/student_info}
+
+\newcommand{\reportheader}[2]{%
+\twocolumn[{%
+\begin{center}
+{\footnotesize\textsc{The University of Lahore $\bullet$ Department of Intelligent Systems $\bullet$ AI-101 Introduction to Artificial Intelligence}}\\[2pt]
+{\LARGE\bfseries Task #1: #2}\\[3pt]
+{\normalsize \StudentName \quad$|$\quad Roll No.\ \RollNo \quad$|$\quad Section \Section}\\[2pt]
+{\footnotesize Repository: \url{\RepoURL} \quad$|$\quad Instructor: Dr.\ Muhammad Awais, AI Architect}
+\end{center}
+\vspace{-4pt}\rule{\textwidth}{0.6pt}\vspace{6pt}}]}

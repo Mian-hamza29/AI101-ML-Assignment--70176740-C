@@ -16,3 +16,6 @@ report/source/*.aux
 */report/source/*.aux
 */report/source/*.log
 */report/source/*.out
+*.fls
+*.fdb_latexmk
+*.synctex.gz
