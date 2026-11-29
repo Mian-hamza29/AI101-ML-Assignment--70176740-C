@@ -1,0 +1,18 @@
+# datasets and large artefacts are never committed
+data/*
+!data/README.md
+*/data/*
+!*/data/README.md
+*.pt
+*.pth
+*.h5
+*.pkl
+*.npy
+*.zip
+venv/
+.ipynb_checkpoints/
+__pycache__/
+report/source/*.aux
+*/report/source/*.aux
+*/report/source/*.log
+*/report/source/*.out
