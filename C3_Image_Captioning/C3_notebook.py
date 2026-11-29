@@ -249,7 +249,7 @@ class AttentionCaptioner(nn.Module):
 
 # %% [markdown]
 # ## Training loop with early stopping on validation loss
-# Adam, lr 5e-4 for both models, batch 128, gradient clipping 5, patience 2 (max 15 / 8 epochs), best checkpoint
+# Adam, lr 5e-4 for both models, batch 128, gradient clipping 5, patience 2 (max 15 / 20 epochs), best checkpoint
 # kept in memory and saved to `data/` (checkpoints are git-ignored). The attention model also uses the
 # doubly-stochastic attention regulariser (λ = 1) from Xu et al. (2015).
 
@@ -304,7 +304,7 @@ hist_merge, time_merge = fit(merge, "merge", epochs=15, lr=5e-4)
 # %%
 attn = AttentionCaptioner(V).to(DEV)
 print("Model 2 parameters:", sum(p.numel() for p in attn.parameters()))
-hist_attn, time_attn = fit(attn, "attention", epochs=8, lr=5e-4, att_reg=1.0)
+hist_attn, time_attn = fit(attn, "attention", epochs=20, lr=5e-4, att_reg=1.0)
 
 # %%
 fig, axes = plt.subplots(1, 2, figsize=(7.2, 2.4), sharey=True)

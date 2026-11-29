@@ -51,8 +51,8 @@ Every notebook fixes `SEED = 42` (NumPy, scikit-learn, PyTorch).
 | Task | Hardware used | Run time |
 |---|---|---|
 | A1 | cloud VM, 2 vCPU, no GPU | < 1 min |
-| B3 | cloud VM, 2 vCPU, no GPU | see notebook |
-| C3 | cloud VM, 2 vCPU, no GPU (CPU-only PyTorch) | see notebook / report |
+| B3 | cloud VM, 2 vCPU, no GPU | ~27 min (LightGBM tuning is 17 min of it) |
+| C3 | cloud VM, 2 vCPU, no GPU (CPU-only PyTorch) | ~20 min feature extraction (once, cached) + 4 min merge + 26 min attention training |
 
 Reports are compiled with `pdflatex` from `<task>/report/source/`; fill in `report_common/student_info.tex` first.
 

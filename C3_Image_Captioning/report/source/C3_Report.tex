@@ -1,0 +1,176 @@
+\input{../../../report_common/preamble}
+\graphicspath{{../../figures/}}
+\begin{document}
+\reportheader{C3}{Image Captioning with a CNN Encoder and an LSTM Decoder}
+
+\section{Introduction}
+Automatic image captions make photos searchable and give blind and low-vision users a description of what
+is on screen. This task treats captioning as sequence-to-sequence learning from an image to a word sequence.
+I cached features from a frozen ImageNet EfficientNet-B0, trained two LSTM decoders on Flickr8k (a ``merge''
+model and a soft-attention model), and compared greedy decoding with beam search. \textbf{Main finding:}
+soft attention with beam search ($k=5$) gave the best test corpus BLEU-4 of 0.208, compared with
+0.199 for the merge model. Beam search added 0.027--0.029 BLEU-4 over greedy decoding for both models but
+made the merge model's captions more repetitive. Both models still describe only the broad scene and get
+colours, counts and gender wrong in roughly half of the cases where they mention them.
+
+\section{Problem Statement}
+Given an RGB image $I$, generate a caption $y=(w_1,\dots,w_T)$ with $w_t\in\mathcal{V}$ that describes it.
+The model learns $p(y\mid I)=\prod_t p(w_t\mid w_{<t},I)$ by minimising per-token cross-entropy with teacher
+forcing. This is supervised seq2seq (image$\to$text) with five valid references per image. Success is
+measured by corpus BLEU-1\ldots4 \cite{bleu} against all five references on held-out images. The main
+constraints are that many captions are correct for one image, word frequencies follow a long tail, and
+training ran on a CPU-only machine.
+
+\section{Dataset Used}
+Flickr8k \cite{flickr8k}: 8,091 Flickr photos of people and animals in everyday scenes, each with five
+captions written by crowd workers. I used the Kaggle copy \texttt{adityajn105/flickr8k} and the official
+split files, released for research use. Cleaning: captions were lower-cased, every non-letter was replaced
+by a space, single-letter tokens other than ``a'' were dropped, and \texttt{<start>}/\texttt{<end>} were
+added. Captions were truncated to 30 words, which affects under 0.1\,\%. All 8,091 images and 40,455
+captions were kept. The vocabulary was built from training captions only, with a minimum frequency of 5,
+and rarer words map to \texttt{<unk>}.
+
+\section{Dataset Statistics}
+\begin{table}[h]\centering\footnotesize
+\caption{Dataset statistics (lengths and vocabulary from training captions).}\label{tab:stats}
+\begin{tabular}{@{}lr@{}}\toprule
+Property & Value\\\midrule
+Images / captions & 8,091 / 40,455 (5 per image)\\
+Train / validation / test images & 6,000 / 1,000 / 1,091\\
+Train / validation caption pairs & 30,000 / 5,000\\
+Caption length: mean / median / 95th / max & 10.8 / 10 / 18 / 36 words\\
+Vocabulary before / after min.\ freq.\ 5 & 7,319 / 2,524 words\\
+Test OOV token rate (train vocabulary) & 3.47\,\%\\
+Distinct words in test references & 3,427\\
+Most frequent words & a, in, the, on, is, and, dog\\\bottomrule
+\end{tabular}
+\end{table}
+
+
+\section{Methodology}
+\subsection{Learning Setting}
+Supervised seq2seq. \textbf{Encoder:} EfficientNet-B0 pretrained on ImageNet, frozen. Images are resized to
+224$\times$224 and the 7$\times$7$\times$1280 feature map and its 1280-d global average are cached once.
+\textbf{Model 1 (merge)} \cite{merge}: image vector $\to$ dropout $\to$ dense(256, ReLU); caption prefix
+$\to$ embedding(256) $\to$ LSTM(256). The two are added at every step, then dense(256, ReLU) $\to$ softmax
+over the vocabulary. \textbf{Model 2 (attention)} \cite{sat}: the spatial map is projected to 512-d, and at
+every step an additive attention over the 49 locations forms a gated context vector that is fed with the
+word embedding into an LSTMCell(256). The initial state comes from the mean feature, and the doubly
+stochastic attention penalty ($\lambda=1$) is added to the loss. \textbf{Decoding:} greedy, and beam search
+with $k=3$ and $k=5$ (length-normalised log-probability, maximum 30 words).
+
+\subsection{Data Split Approach}
+The split is by image: the official 6,000 training and 1,000 development images, with the remaining 1,091
+images (official test plus 91 unlisted) as test. All five captions of an image stay in one set, and the
+notebook asserts the sets are disjoint. The vocabulary is built from training captions only. Early stopping
+uses validation loss and BLEU is computed once on the test images. Seed 42 is set for Python, NumPy and
+PyTorch.
+
+\subsection{Parameter Settings}
+Hardware: cloud VM with 2 vCPUs and no GPU (PyTorch on CPU). Feature extraction took about 20 minutes.
+Training times are in Table~\ref{tab:hp}.
+\begin{table}[h]\centering\footnotesize
+\caption{Model settings. Both use Adam, lr $5\cdot10^{-4}$, batch 128, gradient clip 5, dropout 0.5,
+early stopping with patience 2 on validation loss.}\label{tab:hp}
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lll@{}}\toprule
+ & Model 1 (merge) & Model 2 (attention)\\\midrule
+Image input & 1280-d pooled & 49$\times$1280 $\to$ 49$\times$512\\
+Embedding / hidden & 256 / LSTM 256 & 256 / LSTMCell 256, att.\ 256\\
+Parameters & 2.22\,M & 3.59\,M\\
+Max epochs / best epoch & 15 / 12 & 20 / 18\\
+Best val.\ loss & 2.863 & 2.818\\
+Training time (CPU) & 3.9 min & 25.8 min\\
+Beam widths & 1 (greedy), 3, 5 & 1 (greedy), 3, 5\\\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Results and Analysis}
+\subsection{Results}
+Table~\ref{tab:res} reports corpus BLEU on the 1,091 test images (5,455 references) together with
+diversity statistics. Loss curves and example captions are shown in Figs.~\ref{fig:loss} and~\ref{fig:ex}.
+\begin{table}[h]\centering\footnotesize
+\caption{Test results. Dist.\ = distinct words used across all 1,091 captions; Uniq.\ = unique captions.}\label{tab:res}
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{@{}llcccccc@{}}\toprule
+Model & Dec. & B-1 & B-2 & B-3 & B-4 & Dist. & Uniq.\\\midrule
+\multirow{3}{*}{Merge} & greedy & .567 & .389 & .259 & .173 & 341 & 944\\
+ & beam 3 & .603 & .423 & .291 & .199 & 342 & 883\\
+ & beam 5 & .607 & .426 & .293 & .199 & 330 & 834\\\midrule
+\multirow{3}{*}{Attention} & greedy & .579 & .404 & .271 & .180 & 323 & \textbf{998}\\
+ & beam 3 & .606 & .429 & .296 & .201 & 334 & 977\\
+ & beam 5 & \textbf{.613} & \textbf{.436} & \textbf{.303} & \textbf{.208} & 335 & 968\\\bottomrule
+\end{tabular}
+\end{table}
+\vspace{-6pt}
+\begin{figure}[h]\centering
+\includegraphics[width=\columnwidth]{loss_curves.png}
+\caption{Training and validation cross-entropy per token.}\label{fig:loss}
+\end{figure}
+\vspace{-6pt}
+\begin{figure}[h]\centering
+\includegraphics[width=\columnwidth]{examples.png}
+\caption{Attention + beam 5: three best (top) and three worst (bottom) test captions by sentence BLEU-4.
+M = model, R = first reference.}\label{fig:ex}
+\end{figure}
+
+\subsection{Analysis}
+\textbf{Model comparison.} The attention model reaches a lower validation loss (2.818 vs.\ 2.863) and the
+best BLEU at every beam width, but the gap is small: +0.007 to +0.009 BLEU-4. Attention lets the decoder look
+at the relevant region for each word. The attention maps in the notebook move from the dog to the snow
+around it when the decoder produces ``running through''. Flickr8k captions are short and centred on one
+subject, though, so a single pooled vector already carries most of the content. The attention model cost
+6.6$\times$ more training time on the CPU (25.8 vs.\ 3.9 min). Both models start to overfit: training loss
+keeps falling while validation loss flattens after about 12 (merge) and 18 (attention) epochs, and early
+stopping keeps the best checkpoint.
+
+\textbf{Greedy vs.\ beam search.} Beam search raises BLEU-4 from 0.173 to 0.199 (merge) and from 0.180 to
+0.208 (attention). Most of the gain comes at $k=3$, and $k=5$ adds only up to 0.007. Beam search favours
+safe, high-probability phrases, so for the merge model unique captions fall from 944 to 834 and
+``a group of people are standing in front of a building'' appears 22 times, against 6 with greedy. Beam
+captions are also slightly shorter (9.8 vs.\ 10.3 words). The attention model conditions on different image
+regions, so it stays more varied under beam search (968 unique captions, at most 10 repeats). Greedy
+decoding is about 5--10$\times$ faster (0.5--2\,s vs.\ 9--14\,s for all test images).
+
+\textbf{Vocabulary.} The models use only 323--342 distinct words, against 3,427 in the test references and
+2,524 in their own vocabulary. Rare but correct words (``sparklers'', ``dune'', ``rink'') are almost never
+produced, because maximum-likelihood training rewards frequent words, and 3.5\,\% of test reference tokens
+are not even in the vocabulary. Five attention-model captions end in ``\texttt{<unk> <unk>}'', which means
+the model has learned that some unusual object belongs there but has no word for it.
+
+\textbf{Typical errors.} The best captions are frequent scenes that the model reproduces almost word for
+word (surfer on a wave, dog with a stick). The worst come from unusual scenes mapped to the nearest common
+template: children with sparklers at night become ``a person in the air above the water'', a child sliding
+down a sand dune becomes ``two people are playing in the snow'', and ice skaters produce a degenerate,
+repetitive caption (``\ldots wearing a red shirt and a white uniform is wearing a red uniform\ldots'').
+Counting the words that no reference supports: 52.8\,\% of colour words, 49.6\,\% of number words (``two'',
+``group'') and 43.9\,\% of gender words are unsupported. Gender is biased towards male: 466 captions use a
+male word and 213 a female word, and in 62 captions the model says male where every gendered reference says
+female (53 the other way round). This mirrors imbalance in the training captions, where ``man'' occurs 5,383 times and
+``woman'' 2,543 times.
+
+\section{Conclusion}
+A frozen EfficientNet-B0 with an LSTM decoder reaches BLEU-4 0.20--0.21 on Flickr8k after a few minutes of
+CPU training, and attention plus beam search gives the best scores. The captions are fluent but generic and
+unreliable on details (colour, count, gender). Next steps would be fine-tuning the CNN on a GPU, training on
+the larger Flickr30k or COCO, and replacing the LSTM with a Transformer decoder.
+
+\section*{AI Use Disclosure}
+I used Claude (Anthropic, model claude-sonnet-5-5, via claude.ai) for this task. Claude wrote all notebook
+code (caption preprocessing, EfficientNet-B0 feature caching, both decoders, the training loop, greedy and
+beam-search decoding, BLEU evaluation and error analysis), executed the notebook on a CPU-only cloud
+machine, and drafted every section of this report from the notebook outputs, including the analysis and
+interpretation. The numbers in this report were copied from the executed notebook
+\texttt{C3\_notebook.ipynb}. The attention decoder follows Xu et al.\ \cite{sat}, and no public code was
+copied. [Student: describe here how you reviewed and verified this work.] I take full responsibility for
+this work.
+
+\footnotesize
+\begin{thebibliography}{9}\setlength{\itemsep}{0pt}
+\bibitem{flickr8k} M.~Hodosh, P.~Young, J.~Hockenmaier, ``Framing image description as a ranking task: data, models and evaluation metrics,'' \emph{JAIR}, vol.~47, pp.~853--899, 2013. Kaggle: \url{https://www.kaggle.com/datasets/adityajn105/flickr8k}
+\bibitem{sat} K.~Xu \emph{et al.}, ``Show, attend and tell: Neural image caption generation with visual attention,'' \emph{ICML}, 2015.
+\bibitem{merge} M.~Tanti, A.~Gatt, K.~P.~Camilleri, ``Where to put the image in an image caption generator,'' \emph{Natural Language Engineering}, 24(3), 2018.
+\bibitem{effnet} M.~Tan, Q.~V.~Le, ``EfficientNet: Rethinking model scaling for convolutional neural networks,'' \emph{ICML}, 2019. Weights: \texttt{efficientnet\_pytorch} (L.~Melas-Kyriazi).
+\bibitem{bleu} K.~Papineni \emph{et al.}, ``BLEU: a method for automatic evaluation of machine translation,'' \emph{ACL}, 2002; computed with NLTK \texttt{corpus\_bleu}.
+\end{thebibliography}
+\end{document}
