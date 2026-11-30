@@ -19,3 +19,4 @@ report/source/*.aux
 *.fls
 *.fdb_latexmk
 *.synctex.gz
+*/report/source/*.pdf

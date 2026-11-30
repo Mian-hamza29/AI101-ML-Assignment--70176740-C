@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Name | [Student Name] |
-| Roll number | [Roll Number] |
+| Roll number | 70176740 |
 | Section | [Section] |
 | Course | Introduction to Artificial Intelligence (AI-101), Fall 2026, The University of Lahore |
 | Instructor | Dr. Muhammad Awais |
@@ -12,9 +12,9 @@
 
 | Pool | Task | Notebook | Report |
 |---|---|---|---|
-| A — Numerical | **A1** Breast cancer diagnosis | [A1_notebook.ipynb](A1_Breast_Cancer/A1_notebook.ipynb) | [A1 report](A1_Breast_Cancer/report/) |
-| B — Numerical + text | **B3** Clothing review star rating | [B3_notebook.ipynb](B3_Clothing_Reviews/B3_notebook.ipynb) | [B3 report](B3_Clothing_Reviews/report/) |
-| C — Sequence-to-sequence | **C3** Image captioning | [C3_notebook.ipynb](C3_Image_Captioning/C3_notebook.ipynb) | [C3 report](C3_Image_Captioning/report/) |
+| A — Numerical | **A1** Breast cancer diagnosis | [A1_notebook.ipynb](A1_Breast_Cancer/A1_notebook.ipynb) | [70176740_A1_Report.pdf](A1_Breast_Cancer/report/70176740_A1_Report.pdf) |
+| B — Numerical + text | **B3** Clothing review star rating | [B3_notebook.ipynb](B3_Clothing_Reviews/B3_notebook.ipynb) | [70176740_B3_Report.pdf](B3_Clothing_Reviews/report/70176740_B3_Report.pdf) |
+| C — Sequence-to-sequence | **C3** Image captioning | [C3_notebook.ipynb](C3_Image_Captioning/C3_notebook.ipynb) | [70176740_C3_Report.pdf](C3_Image_Captioning/report/70176740_C3_Report.pdf) |
 
 Bonus tasks: none.
 
