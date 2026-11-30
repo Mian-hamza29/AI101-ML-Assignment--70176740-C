@@ -4,7 +4,7 @@
 |---|---|
 | Name | [Student Name] |
 | Roll number | 70176740 |
-| Section | [Section] |
+| Section | C |
 | Course | Introduction to Artificial Intelligence (AI-101), Fall 2026, The University of Lahore |
 | Instructor | Dr. Muhammad Awais |
 
