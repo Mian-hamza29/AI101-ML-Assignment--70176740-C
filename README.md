@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Name | [Student Name] |
+| Name | Hamza Tanveer |
 | Roll number | 70176740 |
 | Section | C |
 | Course | Introduction to Artificial Intelligence (AI-101), Fall 2026, The University of Lahore |
